@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
-"""Manage ProxyForge snapshots, Transfer.sh uploads, and README links."""
+"""Manage ProxyForge snapshots, Litterbox uploads, and README links."""
 import argparse
+import hashlib
 import json
 import os
 import re
@@ -14,7 +15,10 @@ from urllib.parse import urlparse
 
 ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT / os.getenv('OUTPUT_DIR', 'proxy-lists')
-BASE = os.getenv('TRANSFER_BASE', '').rstrip('/')
+API = os.getenv('LITTERBOX_API', 'https://litterbox.catbox.moe/resources/internals/api.php')
+FILE_HOST = os.getenv('LITTERBOX_FILES', 'https://litter.catbox.moe/')
+KEEP = os.getenv('LITTERBOX_TIME', '24h')
+REPO = os.getenv('GITHUB_REPOSITORY', '')
 KINDS = ('http', 'https', 'socks4', 'socks5')
 START_MARK = '<!-- PROXYFORGE-LINKS-START -->'
 END_MARK = '<!-- PROXYFORGE-LINKS-END -->'
@@ -40,32 +44,40 @@ def snapshot():
                 found.append((kind, dest))
     return found
 
+UPLOADED = {}
+
 def upload(kind, path):
-    # Transfer.sh native upload is PUT /filename and returns a generated URL.
-    result = run(['curl', '--fail-with-body', '--silent', '--show-error',
-                  '--retry', '2', '--retry-delay', '3', '--connect-timeout', '12',
-                  '--max-time', '90', '--upload-file', str(path),
-                  f'{BASE}/{kind}_proxies.txt'], capture_output=True, text=True)
-    if result.returncode:
-        print(f'[upload] {kind}: {result.stderr.strip()}', flush=True)
+    """Send one list to Litterbox, which answers with a randomly named link."""
+    digest = hashlib.sha256(path.read_bytes()).hexdigest()
+    if UPLOADED.get(kind, ('', ''))[0] == digest:
+        return UPLOADED[kind][1]
+    result = run(['curl', '--silent', '--show-error', '--retry', '2', '--retry-delay', '3',
+                  '--connect-timeout', '12', '--max-time', '90',
+                  '-F', 'reqtype=fileupload', '-F', f'time={KEEP}',
+                  '-F', f'fileToUpload=@{path};filename={kind}_proxies.txt;type=text/plain',
+                  API], capture_output=True, text=True)
+    url = result.stdout.strip()
+    if result.returncode or not re.fullmatch(re.escape(FILE_HOST) + r'[\w-]+\.txt', url):
+        print(f'[upload] {kind}: Litterbox refused: {(result.stderr or url).strip()[:200]!r}', flush=True)
         return None
-    url = result.stdout.strip().splitlines()[-1].strip() if result.stdout.strip() else ''
-    parsed = urlparse(url)
-    if parsed.scheme != 'https' or parsed.netloc != urlparse(BASE).netloc or not parsed.path:
-        print(f'[upload] {kind}: unexpected response: {result.stdout[:250]!r}', flush=True)
-        return None
+    UPLOADED[kind] = (digest, url)
     return url
+
+def page_url():
+    owner, _, name = REPO.partition('/')
+    return f'https://{owner.lower()}.github.io/{name}/' if name else ''
 
 def render_readme(links):
     readme = ROOT / 'README.md'
     current = readme.read_text(encoding='utf-8') if readme.exists() else '# ProxyForge\n'
     now = datetime.now(timezone.utc).strftime('%Y-%m-%d %H:%M UTC')
-    lines = ['## Latest temporary downloads', '', f'Updated: {now}', '',
-             '| Protocol | Transfer.sh link |', '|---|---|']
-    for kind in KINDS:
-        url = links.get(kind, '')
-        lines.append(f'| {kind.upper()} | [Download]({url}) |' if url else f'| {kind.upper()} | Not uploaded yet |')
-    lines += ['', 'Links are temporary and may expire or become unavailable when the hosting runner restarts.']
+    page = page_url()
+    lines = ['## Latest downloads', '', f'Updated: {now}', '']
+    if page:
+        lines += [f'**[Open the download page]({page})** to save each list under its proper name.', '']
+    lines += ['Litterbox gives every upload a random name, so these commands set the right one:', '', '```sh']
+    lines += [f'curl -o {kind}_proxies.txt {links[kind]}' for kind in KINDS if links.get(kind)]
+    lines += ['```', '', f'Each link lasts {KEEP}.']
     block = START_MARK + '\n' + '\n'.join(lines) + '\n' + END_MARK
     if START_MARK in current and END_MARK in current:
         current = re.sub(re.escape(START_MARK) + r'.*?' + re.escape(END_MARK),
@@ -97,18 +109,16 @@ def commit(paths, label):
     raise RuntimeError('git push failed after retries')
 
 def publish():
-    if not BASE.startswith('https://'):
-        print('[upload] TRANSFER_BASE not configured', flush=True)
-        return
     links = json.loads(LINKS.read_text()) if LINKS.exists() else {}
     updated = False
     for kind, path in snapshot():
         url = upload(kind, path)
-        if url:
+        if url and links.get(kind) != url:
             links[kind] = url
             updated = True
             print(f'[upload] {kind}: {url}', flush=True)
     if updated:
+        links['updated'] = datetime.now(timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ')
         LINKS.parent.mkdir(parents=True, exist_ok=True)
         LINKS.write_text(json.dumps(links, indent=2) + '\n')
         render_readme(links)

@@ -22,8 +22,8 @@ jobs:
     env:
       PYTHONUNBUFFERED: "1"
 
-      # Transfer.sh
-      TRANSFER_BASE: "https://nondurable-tabetha-cellular.ngrok-free.dev"
+      # How long Litterbox keeps each file: 1h, 12h, 24h or 72h
+      LITTERBOX_TIME: "24h"
 
       # Upload every 5 minutes
       UPLOAD_SECONDS: "300"
@@ -88,7 +88,7 @@ jobs:
           echo "=========================================="
           echo "             PROXYFORGE"
           echo "=========================================="
-          echo "Transfer.sh: $TRANSFER_BASE"
+          echo "Upload host: Litterbox, kept $LITTERBOX_TIME"
           echo "Upload interval: ${UPLOAD_SECONDS}s"
           echo "Runtime: ${CYCLE_SECONDS}s"
           echo "Protocols: HTTP HTTPS SOCKS4 SOCKS5"
@@ -126,7 +126,7 @@ jobs:
           echo "=========================================="
 
           if [ -f .github/proxyforge_links.json ]; then
-            echo "LATEST TRANSFER.SH LINKS:"
+            echo "LATEST LITTERBOX LINKS:"
 
             python - <<'PY'
           import json

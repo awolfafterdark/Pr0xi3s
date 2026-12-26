@@ -2,21 +2,10 @@
 
 Automatically updated proxy lists.
 
-## Live Proxy Downloads
-
-Download links will appear here after the first successful upload.
-
 <!-- PROXYFORGE-LINKS-START -->
-## Latest temporary downloads
+## Latest downloads
 
-Updated: 2026-11-17 19:29 UTC
+**[Open the download page](https://awolfafterdark.github.io/Pr0xi3s/)** to save each list under its proper name.
 
-| Protocol | Transfer.sh link |
-|---|---|
-| HTTP | [Download](https://nondurable-tabetha-cellular.ngrok-free.dev/dgKEUWrLGw/http_proxies.txt) |
-| HTTPS | [Download](https://nondurable-tabetha-cellular.ngrok-free.dev/j1NVChSCsJ/https_proxies.txt) |
-| SOCKS4 | [Download](https://nondurable-tabetha-cellular.ngrok-free.dev/GMSFfTUT0C/socks4_proxies.txt) |
-| SOCKS5 | [Download](https://nondurable-tabetha-cellular.ngrok-free.dev/IYLUtiDRu1/socks5_proxies.txt) |
-
-Links are temporary and may expire or become unavailable when the hosting runner restarts.
+Direct links appear here after the next upload.
 <!-- PROXYFORGE-LINKS-END -->

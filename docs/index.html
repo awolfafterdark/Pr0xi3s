@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ProxyForge downloads</title>
+<style>
+:root{color-scheme:light dark;--line:#8884;--accent:#0a7a5a}
+@media(prefers-color-scheme:dark){:root{--accent:#4fd1a5}}
+body{font:16px/1.5 system-ui,sans-serif;max-width:40rem;margin:0 auto;padding:2rem 1rem}
+h1{margin:0;font-size:1.6rem}
+#when{margin:.25rem 0 1.5rem;opacity:.75}
+button{display:flex;justify-content:space-between;gap:1rem;width:100%;padding:1rem .25rem;border:0;border-top:1px solid var(--line);background:none;color:inherit;font:inherit;text-align:left;cursor:pointer}
+button:hover b,button:focus-visible b{color:var(--accent)}
+button:disabled{cursor:progress;opacity:.6}
+span{opacity:.75;text-align:right}
+</style>
+</head>
+<body>
+<h1>ProxyForge</h1>
+<p id="when">Loading the latest links…</p>
+<div id="lists"></div>
+<script>
+const kinds = ['http', 'https', 'socks4', 'socks5'];
+const [owner] = location.hostname.split('.');
+const repo = location.pathname.split('/')[1];
+const raw = `https://raw.githubusercontent.com/${owner}/${repo}/main/`;
+let links = {};
+
+async function grab(url) {
+  const reply = await fetch(url, {cache: 'no-store', referrerPolicy: 'no-referrer'});
+  if (!reply.ok) throw new Error(reply.status);
+  const text = await reply.text();
+  if (!/^\s*[\d[]/.test(text)) throw new Error('not a proxy list');
+  return text;
+}
+
+function save(text, name) {
+  const link = document.createElement('a');
+  link.href = URL.createObjectURL(new Blob([text], {type: 'text/plain'}));
+  link.download = name;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(link.href), 10000);
+}
+
+async function download(kind, button, note) {
+  const name = `${kind}_proxies.txt`;
+  button.disabled = true;
+  note.textContent = 'Downloading…';
+  // Litterbox first; the copy saved in the repository covers expired or blocked links.
+  const places = [[links[kind], 'latest upload'], [`${raw}proxy-lists/${name}`, 'last saved copy']];
+  let message = 'No copy available right now';
+  for (const [url, label] of places) {
+    if (!url) continue;
+    try {
+      const text = await grab(url);
+      save(text, name);
+      message = `Saved ${text.trim().split('\n').length.toLocaleString()} proxies (${label})`;
+      break;
+    } catch (error) {}
+  }
+  note.textContent = message;
+  button.disabled = false;
+}
+
+for (const kind of kinds) {
+  const button = document.createElement('button'), title = document.createElement('b'), note = document.createElement('span');
+  title.textContent = `${kind}_proxies.txt`;
+  note.textContent = 'Download';
+  button.append(title, note);
+  button.onclick = () => download(kind, button, note);
+  document.getElementById('lists').append(button);
+}
+
+fetch(`${raw}.github/proxyforge_links.json`, {cache: 'no-store'}).then(r => r.json()).then(data => {
+  links = data;
+  document.getElementById('when').textContent = data.updated ? `Updated ${new Date(data.updated).toLocaleString()}` : 'Waiting for the first upload. The last saved copies are ready.';
+}).catch(() => { document.getElementById('when').textContent = 'Latest links are unavailable. The last saved copies are ready.'; });
+</script>
+</body>
+</html>
